@@ -1,0 +1,14 @@
+services:
+  sync:
+    build: .
+    container_name: order_portal_sync
+    env_file: .env
+    volumes:
+      - .:/app
+    networks:
+      - order-portal_default
+    restart: unless-stopped
+
+networks:
+  order-portal_default:
+    external: true
