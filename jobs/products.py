@@ -28,12 +28,12 @@ def sync():
         END AS is_distributor,
 
         T0.[SalUnitMsr] AS sales_unit,
-
         T0.[NumInSale] AS sales_pack_size,
-        
         T0.[SalUnitMsr] AS sales_pack_unit,
-
         T0.[CreateDate] AS launch_date,
+
+        T0.[VatGourpSa] AS vat_group,
+        VT.[Rate] AS vat_rate,
 
         CASE
             WHEN T0.[FrozenFor] = 'N'
@@ -47,6 +47,9 @@ def sync():
 
     LEFT JOIN OITB TB
         ON TB.[ItmsGrpCod] = T0.[ItmsGrpCod]
+
+    LEFT JOIN OVTG VT
+        ON VT.[Code] = T0.[VatGourpSa]
 
     WHERE
         T0.[SellItem] = 'Y'
@@ -67,6 +70,8 @@ def sync():
         sales_pack_size,
         sales_pack_unit,
         launch_date,
+        vat_group,
+        vat_rate,
         is_active,
         updated_at
     )
@@ -84,6 +89,8 @@ def sync():
         sales_pack_size = EXCLUDED.sales_pack_size,
         sales_pack_unit = EXCLUDED.sales_pack_unit,
         launch_date = EXCLUDED.launch_date,
+        vat_group = EXCLUDED.vat_group,
+        vat_rate = EXCLUDED.vat_rate,
         is_active = EXCLUDED.is_active,
         updated_at = EXCLUDED.updated_at;
     """
@@ -106,8 +113,10 @@ def sync():
                 row["sales_pack_size"],        # 9
                 row["sales_pack_unit"],        # 10
                 row["launch_date"],            # 11
-                row["is_active"] == "Y",       # 12
-                now,                            # 13
+                row["vat_group"],              # 12
+                row["vat_rate"],               # 13
+                row["is_active"] == "Y",       # 14
+                now,                            # 15
             ))
 
         return data

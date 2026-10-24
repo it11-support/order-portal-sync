@@ -5,18 +5,18 @@ from psycopg2.extras import execute_values
 
 class BaseSync:
     def __init__(self):
-        # 1. Konfigurasi Koneksi SAP B1 (MSSQL via pymssql)
+        self.company_id = os.getenv('MSSQL_DATABASE')
+
         self.mssql_config = {
             'server': os.getenv('MSSQL_SERVER'),
             'port': int(os.getenv('MSSQL_PORT', 1433)),
-            'database': os.getenv('MSSQL_DATABASE'),
+            'database': self.company_id,
             'user': os.getenv('MSSQL_USER'),
             'password': os.getenv('MSSQL_PASSWORD'),
             'charset': 'utf8',
             'tds_version': '7.0'
         }
-        
-        # 2. Konfigurasi Koneksi PostgreSQL Terpisah (via Jaringan Docker)
+
         self.pg_config = {
             'host': os.getenv('POSTGRES_HOST'),
             'port': int(os.getenv('POSTGRES_PORT', 5432)),

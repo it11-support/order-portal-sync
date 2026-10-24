@@ -1,14 +1,67 @@
 import time
-from jobs import subgroups, customers, products, sales_invoices, retur_invoices
+from datetime import datetime
+
+from jobs import (
+    subgroups,
+    customers,
+    products,
+    sales_invoices,
+    retur_invoices,
+    sales_persons,
+    price_lists,
+    item_prices,
+)
 
 
 def main():
     while True:
-        for job in (subgroups, customers, products, sales_invoices, retur_invoices):
+        for job in (
+            subgroups,
+            customers,
+            products,
+            sales_persons,
+            price_lists,
+            item_prices,
+            sales_invoices,
+            retur_invoices,
+        ):
+            job_name = job.__name__
+            started = time.time()
+
+            print(
+                f'[{datetime.now():%Y-%m-%d %H:%M:%S}] '
+                f'[{job_name}] Starting sync...',
+                flush=True
+            )
+
             try:
                 job.sync()
+
+                duration = time.time() - started
+
+                print(
+                    f'[{datetime.now():%Y-%m-%d %H:%M:%S}] '
+                    f'[{job_name}] Sync completed '
+                    f'({duration:.2f}s)',
+                    flush=True
+                )
+
             except Exception as error:
-                print(f'[{job.__name__}] Sync failed: {error}', flush=True)
+                duration = time.time() - started
+
+                print(
+                    f'[{datetime.now():%Y-%m-%d %H:%M:%S}] '
+                    f'[{job_name}] Sync failed '
+                    f'({duration:.2f}s): {error}',
+                    flush=True
+                )
+
+        print(
+            f'[{datetime.now():%Y-%m-%d %H:%M:%S}] '
+            f'All jobs completed. Sleeping 600 seconds...',
+            flush=True
+        )
+
         time.sleep(600)
 
 
