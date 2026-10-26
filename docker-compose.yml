@@ -5,6 +5,8 @@ services:
     env_file: .env
     volumes:
       - .:/app
+    ports:
+      - "8000:8000"
     networks:
       - order-portal_default
     restart: unless-stopped

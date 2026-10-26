@@ -10,6 +10,7 @@ from jobs import (
     sales_persons,
     price_lists,
     item_prices,
+    customer_item_prices
 )
 
 
@@ -24,6 +25,7 @@ def main():
             item_prices,
             sales_invoices,
             retur_invoices,
+            customer_item_prices
         ):
             job_name = job.__name__
             started = time.time()

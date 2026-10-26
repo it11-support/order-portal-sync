@@ -27,9 +27,12 @@ def sync():
             ELSE 'N'
         END AS is_distributor,
 
+        T0.[InvntryUom] AS inventory_unit,
         T0.[SalUnitMsr] AS sales_unit,
         T0.[NumInSale] AS sales_pack_size,
-        T0.[SalUnitMsr] AS sales_pack_unit,
+        T0.[BuyUnitMsr] AS purchase_unit,
+        T0.[NumInBuy] AS purchase_pack_size,
+
         T0.[CreateDate] AS launch_date,
 
         T0.[VatGourpSa] AS vat_group,
@@ -66,9 +69,11 @@ def sync():
         product_group_name,
         product_category,
         is_distributor,
+        inventory_unit,
         sales_unit,
         sales_pack_size,
-        sales_pack_unit,
+        purchase_unit,
+        purchase_pack_size,
         launch_date,
         vat_group,
         vat_rate,
@@ -85,9 +90,11 @@ def sync():
         product_group_name = EXCLUDED.product_group_name,
         product_category = EXCLUDED.product_category,
         is_distributor = EXCLUDED.is_distributor,
+        inventory_unit = EXCLUDED.inventory_unit,
         sales_unit = EXCLUDED.sales_unit,
         sales_pack_size = EXCLUDED.sales_pack_size,
-        sales_pack_unit = EXCLUDED.sales_pack_unit,
+        purchase_unit = EXCLUDED.purchase_unit,
+        purchase_pack_size = EXCLUDED.purchase_pack_size,
         launch_date = EXCLUDED.launch_date,
         vat_group = EXCLUDED.vat_group,
         vat_rate = EXCLUDED.vat_rate,
@@ -97,26 +104,27 @@ def sync():
 
     def transform(rows):
         now = datetime.now()
-
         data = []
 
         for row in rows:
             data.append((
-                row["item_code"],              # 1
-                row["item_name"],              # 2
-                row["foreign_name"],           # 3
-                row["product_group_code"],     # 4
-                row["product_group_name"],     # 5
-                row["product_category"],       # 6
-                row["is_distributor"] == "Y",  # 7
-                row["sales_unit"],             # 8
-                row["sales_pack_size"],        # 9
-                row["sales_pack_unit"],        # 10
-                row["launch_date"],            # 11
-                row["vat_group"],              # 12
-                row["vat_rate"],               # 13
-                row["is_active"] == "Y",       # 14
-                now,                            # 15
+                row["item_code"],
+                row["item_name"],
+                row["foreign_name"],
+                row["product_group_code"],
+                row["product_group_name"],
+                row["product_category"],
+                row["is_distributor"] == "Y",
+                row["inventory_unit"],
+                row["sales_unit"],
+                row["sales_pack_size"],
+                row["purchase_unit"],
+                row["purchase_pack_size"],
+                row["launch_date"],
+                row["vat_group"],
+                row["vat_rate"],
+                row["is_active"] == "Y",
+                now,
             ))
 
         return data
