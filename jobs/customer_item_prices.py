@@ -1,18 +1,40 @@
-from decimal import Decimal
+
+from decimal import Decimal, InvalidOperation
 from jobs.base_sync import BaseSync
+
+
+ZERO = Decimal("0")
+
+
+def to_decimal(value):
+    if value is None:
+        return None
+
+    try:
+        result = Decimal(str(value))
+        return result if result.is_finite() else None
+    except (InvalidOperation, ValueError, TypeError):
+        return None
 
 
 def sync():
     sap_query = """
     WITH CustomerItems AS (
-        SELECT H.CardCode, L.ItemCode
+        SELECT
+            H.CardCode,
+            L.ItemCode
         FROM OINV H
-        INNER JOIN INV1 L ON L.DocEntry = H.DocEntry
+        INNER JOIN INV1 L
+            ON L.DocEntry = H.DocEntry
         WHERE H.CANCELED = 'N'
           AND L.Quantity > 0
           AND L.ItemCode IS NOT NULL
+
         UNION
-        SELECT SP.CardCode, SP.ItemCode
+
+        SELECT
+            SP.CardCode,
+            SP.ItemCode
         FROM OSPP SP
         WHERE SP.CardCode IS NOT NULL
           AND SP.ItemCode IS NOT NULL
@@ -26,13 +48,16 @@ def sync():
             L.Price AS InvoicePrice,
             L.PriceBefDi AS InvoiceBasePrice,
             L.DiscPrcnt AS InvoiceDiscount,
-            L.Quantity,
             ROW_NUMBER() OVER (
                 PARTITION BY H.CardCode, L.ItemCode
-                ORDER BY H.DocDate DESC, H.DocEntry DESC, L.LineNum DESC
+                ORDER BY
+                    H.DocDate DESC,
+                    H.DocEntry DESC,
+                    L.LineNum DESC
             ) AS rn
         FROM OINV H
-        INNER JOIN INV1 L ON L.DocEntry = H.DocEntry
+        INNER JOIN INV1 L
+            ON L.DocEntry = H.DocEntry
         WHERE H.CANCELED = 'N'
           AND L.Quantity > 0
           AND L.ItemCode IS NOT NULL
@@ -51,8 +76,10 @@ def sync():
         LI.InvoiceBasePrice AS last_invoice_base_price,
         LI.InvoiceDiscount AS last_invoice_discount
     FROM CustomerItems CI
-    INNER JOIN OCRD C ON C.CardCode = CI.CardCode
-    INNER JOIN OITM I ON I.ItemCode = CI.ItemCode
+    INNER JOIN OCRD C
+        ON C.CardCode = CI.CardCode
+    INNER JOIN OITM I
+        ON I.ItemCode = CI.ItemCode
     LEFT JOIN ITM1 PL
         ON PL.ItemCode = CI.ItemCode
        AND PL.PriceList = C.ListNum
@@ -114,18 +141,25 @@ def sync():
         last_invoice_num
     )
     INNER JOIN customers c
-        ON c.card_code = v.card_code
+        ON UPPER(BTRIM(c.card_code)) = v.card_code
+
     ON CONFLICT (customer_id, item_code)
     DO UPDATE SET
         last_changed_at = CASE
-            WHEN customer_item_prices.price IS DISTINCT FROM EXCLUDED.price
-              OR customer_item_prices.currency IS DISTINCT FROM EXCLUDED.currency
-              OR customer_item_prices.discount_applied IS DISTINCT FROM EXCLUDED.discount_applied
-              OR customer_item_prices.discount_source IS DISTINCT FROM EXCLUDED.discount_source
-              OR customer_item_prices.source IS DISTINCT FROM EXCLUDED.source
+            WHEN customer_item_prices.price
+                 IS DISTINCT FROM EXCLUDED.price
+              OR customer_item_prices.currency
+                 IS DISTINCT FROM EXCLUDED.currency
+              OR customer_item_prices.discount_applied
+                 IS DISTINCT FROM EXCLUDED.discount_applied
+              OR customer_item_prices.discount_source
+                 IS DISTINCT FROM EXCLUDED.discount_source
+              OR customer_item_prices.source
+                 IS DISTINCT FROM EXCLUDED.source
             THEN NOW()
             ELSE customer_item_prices.last_changed_at
         END,
+
         price = EXCLUDED.price,
         currency = EXCLUDED.currency,
         discount_applied = EXCLUDED.discount_applied,
@@ -138,58 +172,73 @@ def sync():
         last_invoice_num = EXCLUDED.last_invoice_num,
         last_purchased_at = EXCLUDED.last_purchased_at,
         updated_at = NOW()
+
+    WHERE
+        EXCLUDED.source IN ('special', 'pricelist')
+        OR customer_item_prices.source NOT IN ('special', 'pricelist')
+        OR customer_item_prices.source IS NULL
     """
 
     def transform(rows):
         data = []
 
         for row in rows:
-            base = row["base_price"]
-            special = row["special_price"]
+            card_code = str(row["card_code"] or "").strip().upper()
+            item_code = str(row["item_code"] or "").strip()
 
-            special_price = Decimal(str(special)) if special is not None else None
-            base_price = Decimal(str(base)) if base is not None else None
+            if not card_code or not item_code:
+                continue
 
-            if special_price is not None and special_price > 0:
+            base_price = to_decimal(row["base_price"])
+            special_price = to_decimal(row["special_price"])
+            invoice_price = to_decimal(row["last_invoice_price"])
+
+            special_discount = to_decimal(row["special_discount"])
+            invoice_discount = to_decimal(row["last_invoice_discount"])
+
+            if special_price is not None and special_price > ZERO:
                 price = special_price
-                currency = row["special_currency"] or row["base_currency"]
-                discount_applied = Decimal(str(row["special_discount"] or 0))
+                currency = (
+                    row["special_currency"]
+                    or row["base_currency"]
+                    or "IDR"
+                )
+                discount_applied = special_discount or ZERO
                 discount_source = "special"
                 source = "special"
-            elif base_price is not None and base_price > 0:
+
+            elif base_price is not None and base_price > ZERO:
                 price = base_price
-                currency = row["base_currency"]
-                invoice_discount = row["last_invoice_discount"]
-                if invoice_discount is not None:
-                    discount_applied = Decimal(str(invoice_discount))
-                    discount_source = "invoice"
-                else:
-                    discount_applied = Decimal("0")
-                    discount_source = "none"
+                currency = row["base_currency"] or "IDR"
+                discount_applied = ZERO
+                discount_source = "none"
                 source = "pricelist"
+
+            elif invoice_price is not None and invoice_price > ZERO:
+                price = invoice_price
+                currency = row["base_currency"] or "IDR"
+                discount_applied = ZERO
+                discount_source = "none"
+                source = "actual"
+
             else:
                 continue
 
-            invoice_price = row["last_invoice_price"]
-            last_invoice_price = (
-                Decimal(str(invoice_price)) if invoice_price is not None else None
-            )
             invoice_num = row["last_invoice_num"]
-            last_invoice_num = str(invoice_num) if invoice_num is not None else None
 
             data.append((
-                row["card_code"],
-                row["item_code"],
+                card_code,
+                item_code,
                 price,
                 currency,
                 discount_applied,
                 discount_source,
-                Decimal(str(row["last_invoice_discount"])) if row["last_invoice_discount"] is not None else None,
-                Decimal(str(row["last_invoice_base_price"])) if row["last_invoice_base_price"] is not None else None,
+                invoice_discount,
+                to_decimal(row["last_invoice_base_price"]),
                 source,
-                last_invoice_price,
+                invoice_price,
                 row["last_invoice_date"],
-                last_invoice_num,
+                str(invoice_num) if invoice_num is not None else None,
             ))
 
         return data

@@ -14,18 +14,38 @@ def check_stock(itemcode: str = Query(...)):
         cursor = conn.cursor(as_dict=True)
 
         cursor.execute("""
-          SELECT
-              I.ItemCode,
-              COALESCE(
-                  SUM(W.OnHand - W.IsCommited), 0
-              ) AS Available,
-              I.InvntryUom AS UoM
-          FROM OITM I
-          LEFT JOIN OITW W
-              ON W.ItemCode = I.ItemCode
-          WHERE I.ItemCode = %s
-          GROUP BY I.ItemCode, I.InvntryUom
-      """, (itemcode,))
+            SELECT
+                I.ItemCode,
+
+                CAST(
+                    COALESCE(
+                        SUM(W.OnHand - W.IsCommited), 0
+                    ) / CASE
+                        WHEN ISNULL(I.NumInSale, 0) > 0
+                        THEN I.NumInSale
+                        ELSE 1
+                    END
+                    AS DECIMAL(19, 4)
+                ) AS Available,
+
+                COALESCE(
+                    NULLIF(I.SalUnitMsr, ''),
+                    I.InvntryUom
+                ) AS UoM
+
+            FROM OITM I
+
+            LEFT JOIN OITW W
+                ON W.ItemCode = I.ItemCode
+
+            WHERE I.ItemCode = %s
+
+            GROUP BY
+                I.ItemCode,
+                I.InvntryUom,
+                I.SalUnitMsr,
+                I.NumInSale
+        """, (itemcode,))
 
         result = cursor.fetchone()
 
@@ -35,15 +55,21 @@ def check_stock(itemcode: str = Query(...)):
                 detail="Item not found"
             )
 
-        return result
+        return {
+            "ItemCode": result["ItemCode"],
+            "Available": float(result["Available"]),
+            "UoM": result["UoM"]
+        }
 
     except HTTPException:
         raise
+
     except pymssql.Error:
         raise HTTPException(
             status_code=500,
             detail="Database query failed"
         )
+
     finally:
         if conn:
             conn.close()
