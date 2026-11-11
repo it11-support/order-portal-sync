@@ -42,3 +42,4 @@ jobs:
 
           # Jalankan FastAPI di port 8000
           systemctl restart order-portal
+          systemctl restart order-portal-sync
