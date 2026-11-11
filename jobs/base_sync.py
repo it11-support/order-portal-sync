@@ -105,3 +105,16 @@ class BaseSync:
                 pg_cursor.close()
             if pg_conn:
                 pg_conn.close()
+
+    def connect_postgres(self, **kwargs):
+        conn = psycopg2.connect(**self.pg_config, **kwargs)
+        try:
+            conn.set_client_encoding("UTF8")
+            return conn
+        except Exception:
+            conn.close()
+            raise
+
+    def connect_mssql(self, **kwargs):
+        config = {**self.mssql_config, **kwargs}
+        return pymssql.connect(**config)

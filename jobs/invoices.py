@@ -98,7 +98,11 @@ def sync_invoices(target, full=False):
 
     source = target_conn = None
     try:
-        target_conn = psycopg2.connect(**engine.pg_config, connect_timeout=15)
+        target_conn = engine.connect_postgres(connect_timeout=15)
+        print(
+            f"[{target}] PostgreSQL encoding: {target_conn.encoding}",
+            flush=True,
+        )
         with target_conn.cursor() as pg:
             pg.execute('SELECT pg_try_advisory_xact_lock(hashtext(%s))', (f'{target}:{company}',))
             if not pg.fetchone()[0]:
@@ -109,7 +113,10 @@ def sync_invoices(target, full=False):
             checkpoint = pg.fetchone()
             lower = checkpoint[0] - timedelta(days=overlap_days) if checkpoint and not full else None
 
-            source = pymssql.connect(**engine.mssql_config, login_timeout=15, timeout=180)
+            source = engine.connect_mssql(
+                login_timeout=15,
+                timeout=180,
+            )
             with source.cursor(as_dict=True) as sap:
                 sap.execute('SELECT GETDATE() AS source_now')
                 watermark = sap.fetchone()['source_now']
