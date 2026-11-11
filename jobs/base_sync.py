@@ -16,7 +16,7 @@ class BaseSync:
             "user": os.getenv("MSSQL_USER"),
             "password": os.getenv("MSSQL_PASSWORD"),
             "charset": "UTF-8",
-            "tds_version": "7.3",
+            "tds_version": "7.0",
         }
 
         self.pg_config = {
