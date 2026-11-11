@@ -1,0 +1,44 @@
+name: FastAPI Deploy
+
+on:
+  push:
+    branches: [ "release/v1" ]
+
+jobs:
+  deploy:
+    name: Deploy FastAPI to Production Server
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/release/v1'
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Deploy via SSH
+      uses: appleboy/ssh-action@v1.2.5
+      with:
+        host: ${{ secrets.SSH_HOST }}
+        username: ${{ secrets.SSH_USER }}
+        key: ${{ secrets.SSH_KEY }}
+        port: ${{ secrets.SSH_PORT }}
+        script: |
+          # Masuk ke folder aplikasi di server
+          cd /home/order-portal-sync
+
+          # Pull kode terbaru
+          git pull origin release/v1
+
+          # Pastikan Python dan pip ada
+          python3 --version
+          pip3 --version
+
+          # Virtual environment
+          python3 -m venv venv
+          source venv/bin/activate
+
+          # Upgrade pip dan install dependencies
+          python3 -m pip install --upgrade pip
+          pip3 install -r requirements.txt
+
+          # Jalankan FastAPI di port 8000
+          systemctl restart order-portal
