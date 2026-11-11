@@ -1,83 +1,104 @@
 import os
+import traceback
+
 import pymssql
 import psycopg2
 from psycopg2.extras import execute_values
 
 class BaseSync:
     def __init__(self):
-        self.company_id = os.getenv('MSSQL_DATABASE')
+        self.company_id = os.getenv("MSSQL_DATABASE")
 
         self.mssql_config = {
-            'server': os.getenv('MSSQL_SERVER'),
-            'port': int(os.getenv('MSSQL_PORT', 1433)),
-            'database': self.company_id,
-            'user': os.getenv('MSSQL_USER'),
-            'password': os.getenv('MSSQL_PASSWORD'),
-            'charset': 'utf8',
-            'tds_version': '7.0'
+            "server": os.getenv("MSSQL_SERVER"),
+            "port": int(os.getenv("MSSQL_PORT", 1433)),
+            "database": self.company_id,
+            "user": os.getenv("MSSQL_USER"),
+            "password": os.getenv("MSSQL_PASSWORD"),
+            "charset": "UTF-8",
+            "tds_version": "7.3",
         }
 
         self.pg_config = {
-            'host': os.getenv('POSTGRES_HOST'),
-            'port': int(os.getenv('POSTGRES_PORT', 5432)),
-            'database': os.getenv('POSTGRES_DB'),
-            'user': os.getenv('POSTGRES_USER'),
-            'password': os.getenv('POSTGRES_PASSWORD')
+            "host": os.getenv("POSTGRES_HOST"),
+            "port": int(os.getenv("POSTGRES_PORT", 5432)),
+            "database": os.getenv("POSTGRES_DB"),
+            "user": os.getenv("POSTGRES_USER"),
+            "password": os.getenv("POSTGRES_PASSWORD"),
         }
 
-    def execute_sync(self, job_name, extract_query, target_upsert_query, transform_func):
-        """
-        Fungsi inti (reusable) untuk mengekstrak data dari SAP B1, 
-        mentransformasikan bentuknya, dan melakukan UPSERT ke PostgreSQL.
-        """
+    def execute_sync(
+        self,
+        job_name,
+        extract_query,
+        target_upsert_query,
+        transform_func,
+    ):
         mssql_conn = None
+        mssql_cursor = None
         pg_conn = None
-        
+        pg_cursor = None
+        stage = "initialization"
+
         try:
-            print(f"[{job_name}] Menghubungkan ke database sumber (SAP B1)...")
-            
-            # Ekstraksi dari SAP B1 menggunakan format dictionary (as_dict=True)
+            stage = "mssql_connect"
+            print(f"[{job_name}] Connecting to SAP B1...", flush=True)
+
             mssql_conn = pymssql.connect(**self.mssql_config)
             mssql_cursor = mssql_conn.cursor(as_dict=True)
-            
-            print(f"[{job_name}] Mengeksekusi query ekstraksi...")
-            mssql_cursor.execute(extract_query)
-            rows = mssql_cursor.fetchall()
-            
-            if not rows:
-                print(f"[{job_name}] Selesai: Tidak ada data ditemukan di SAP B1.")
-                return
-                
-            print(f"[{job_name}] Berhasil menarik {len(rows)} data dari SAP B1.")
 
-            # Transformasi data lewat fungsi kustom yang dikirim oleh modul job
-            print(f"[{job_name}] Memproses pemetaan data kolom...")
+            stage = "mssql_execute"
+            print(f"[{job_name}] Executing extraction query...", flush=True)
+            mssql_cursor.execute(extract_query)
+
+            stage = "mssql_fetch"
+            rows = mssql_cursor.fetchall()
+
+            print(f"[{job_name}] Extracted {len(rows)} rows.", flush=True)
+
+            if not rows:
+                return
+
+            stage = "transform"
             formatted_data = transform_func(rows)
 
-            print(f"[{job_name}] Menghubungkan ke database tujuan (PostgreSQL)...")
+            stage = "postgres_connect"
+            print(f"[{job_name}] Connecting to PostgreSQL...", flush=True)
             pg_conn = psycopg2.connect(**self.pg_config)
             pg_cursor = pg_conn.cursor()
-            
-            print(f"[{job_name}] Menjalankan proses UPSERT batch ke PostgreSQL...")
-            # execute_values memproses ribuan data sekaligus dalam satu paket transmisi
-            execute_values(pg_cursor, target_upsert_query, formatted_data)
-            pg_conn.commit()
-            
-            print(f"[{job_name}] Sukses! Data berhasil diperbarui di PostgreSQL.")
 
-        except Exception as e:
-            # Batalkan transaksi di Postgres jika di tengah jalan terjadi error
+            stage = "postgres_upsert"
+            print(f"[{job_name}] UPSERT {len(formatted_data)} rows...", flush=True)
+
+            execute_values(
+                pg_cursor,
+                target_upsert_query,
+                formatted_data,
+                page_size=1000,
+            )
+
+            stage = "postgres_commit"
+            pg_conn.commit()
+
+            print(f"[{job_name}] Sync completed successfully.", flush=True)
+
+        except Exception:
             if pg_conn:
                 pg_conn.rollback()
-            print(f"❌ [{job_name}] Terjadi kegagalan proses sinkronisasi: {str(e)}")
-            # Melempar kembali error agar main.py tahu bahwa proses gagal dan harus dihentikan
-            raise e
-            
+
+            print(
+                f"[{job_name}] FAILED at stage: {stage}",
+                flush=True,
+            )
+            traceback.print_exc()
+            raise
+
         finally:
-            # Memastikan semua koneksi database ditutup dengan aman
-            if mssql_conn:
+            if mssql_cursor:
                 mssql_cursor.close()
+            if mssql_conn:
                 mssql_conn.close()
-            if pg_conn:
+            if pg_cursor:
                 pg_cursor.close()
+            if pg_conn:
                 pg_conn.close()
