@@ -65,7 +65,10 @@ class BaseSync:
             stage = "postgres_connect"
             print(f"[{job_name}] Connecting to PostgreSQL...", flush=True)
             pg_conn = psycopg2.connect(**self.pg_config)
+            pg_conn.set_client_encoding("UTF8")
             pg_cursor = pg_conn.cursor()
+
+            print(f"[{job_name}] PostgreSQL client encoding: {pg_conn.encoding}")
 
             stage = "postgres_upsert"
             print(f"[{job_name}] UPSERT {len(formatted_data)} rows...", flush=True)
