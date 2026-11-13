@@ -21,6 +21,8 @@ def sync():
         T3.[PymntGroup] AS [payment_term],
 
         T0.[ListNum] AS [price_list_num],
+        T0.[ShipType] AS [ship_type],
+        T4.[TrnspName] AS [trnsp_name],
 
         T0.[Discount] AS [discount_level],
 
@@ -51,6 +53,9 @@ def sync():
 
     LEFT JOIN OCTG T3
         ON T0.[GroupNum] = T3.[GroupNum]
+    
+    LEFT JOIN OSHP T4
+        ON T4.[TrnspCode] = T0.[ShipType]
 
     WHERE T0.[CardType] = 'C'
     """
@@ -73,6 +78,8 @@ def sync():
         payment_term,
         price_list,
         price_list_num,
+        ship_type,
+        trnsp_name,
         discount_level,
         join_date,
         industry_c,
@@ -103,6 +110,8 @@ def sync():
         payment_term = EXCLUDED.payment_term,
         price_list = EXCLUDED.price_list,
         price_list_num = EXCLUDED.price_list_num,
+        ship_type = EXCLUDED.ship_type,
+        trnsp_name = EXCLUDED.trnsp_name,
         discount_level = EXCLUDED.discount_level,
         join_date = EXCLUDED.join_date,
         industry_c = EXCLUDED.industry_c,
@@ -166,6 +175,8 @@ def sync():
                 row["payment_term"],
                 price_list_str,
                 price_list_num,
+                row["ship_type"],
+                row["trnsp_name"],
                 row["discount_level"],
                 row["join_date"],
                 row["industry_c"],
