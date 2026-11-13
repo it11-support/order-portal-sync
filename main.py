@@ -10,13 +10,15 @@ from jobs import (
     sales_persons,
     price_lists,
     item_prices,
-    customer_item_prices
+    customer_item_prices,
+    dtw_orders
 )
 
 
 def main():
     while True:
         for job in (
+            dtw_orders,
             subgroups,
             customers,
             products,
