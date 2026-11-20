@@ -67,6 +67,8 @@ def sync():
         sap_synced_at = sap.synced_at,
 
         status = CASE
+            WHEN sap.canceled = 'Y'
+                THEN 'cancelled'
             WHEN sap.has_invoice = 1
                 AND pr.status = 'processing'
                 THEN 'delivered'
@@ -88,7 +90,7 @@ def sync():
     WHERE
         pr.id = sap.portal_ref
         AND pr.kind = 'order'
-        AND pr.status IN ('processing', 'delivered');
+        AND pr.status IN ('processing', 'delivered', 'cancelled');
     """
 
     def transform(rows):
