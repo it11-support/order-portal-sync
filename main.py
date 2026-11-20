@@ -11,7 +11,8 @@ from jobs import (
     price_lists,
     item_prices,
     customer_item_prices,
-    dtw_orders
+    dtw_orders,
+    sync_invoiced_orders
 )
 
 
@@ -27,7 +28,8 @@ def main():
             item_prices,
             sales_invoices,
             retur_invoices,
-            customer_item_prices
+            customer_item_prices,
+            sync_invoiced_orders
         ):
             job_name = job.__name__
             started = time.time()
