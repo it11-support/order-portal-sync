@@ -54,8 +54,7 @@ def sync():
     LEFT JOIN OVTG VT
         ON VT.[Code] = T0.[VatGourpSa]
 
-    WHERE
-        T0.[SellItem] = 'Y'
+    WHERE        
         AND T0.[ItemName] IS NOT NULL
         AND LTRIM(RTRIM(T0.[ItemName])) <> ''
     """

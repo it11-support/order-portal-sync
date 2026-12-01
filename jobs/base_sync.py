@@ -44,7 +44,10 @@ class BaseSync:
             stage = "mssql_connect"
             print(f"[{job_name}] Connecting to SAP B1...", flush=True)
 
-            mssql_conn = pymssql.connect(**self.mssql_config)
+            mssql_conn = self.connect_mssql(
+                login_timeout=15,
+                timeout=180,
+            )
             mssql_cursor = mssql_conn.cursor(as_dict=True)
 
             stage = "mssql_execute"
@@ -67,7 +70,9 @@ class BaseSync:
             
             stage = "postgres_connect"
             print(f"[{job_name}] Connecting to PostgreSQL...", flush=True)
-            pg_conn = psycopg2.connect(**self.pg_config)
+            pg_conn = self.connect_postgres(
+                connect_timeout=15,
+            )
             pg_conn.set_client_encoding("UTF8")
             pg_cursor = pg_conn.cursor()
 
