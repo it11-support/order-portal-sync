@@ -26,10 +26,19 @@ def sync():
         updated_at
     )
     VALUES %s
-    ON CONFLICT (company_id, list_num, item_code) DO UPDATE SET
-        price      = EXCLUDED.price,
-        currency   = EXCLUDED.currency,
-        updated_at = EXCLUDED.updated_at;
+    ON CONFLICT (company_id, list_num, item_code)
+    DO UPDATE SET
+        price = EXCLUDED.price,
+        currency = EXCLUDED.currency,
+        updated_at = EXCLUDED.updated_at
+
+    WHERE (
+        item_prices.price,
+        item_prices.currency
+    ) IS DISTINCT FROM (
+        EXCLUDED.price,
+        EXCLUDED.currency
+    );
     """
 
     def transform(rows):
@@ -48,7 +57,7 @@ def sync():
             for row in rows
         ]
 
-    sync_engine.execute_sync(
+    return sync_engine.execute_sync(
         "ITEM_PRICES",
         sap_query,
         pg_query,

@@ -1,5 +1,5 @@
 from jobs.base_sync import BaseSync
-
+from datetime import datetime
 
 def sync():
     sap_query = """
@@ -34,21 +34,41 @@ def sync():
     )
     VALUES %s
     ON CONFLICT (slp_code) DO UPDATE SET
-        slp_name    = EXCLUDED.slp_name,
-        memo        = EXCLUDED.memo,
-        commission  = EXCLUDED.commission,
-        group_code  = EXCLUDED.group_code,
-        locked      = EXCLUDED.locked,
+        slp_name = EXCLUDED.slp_name,
+        memo = EXCLUDED.memo,
+        commission = EXCLUDED.commission,
+        group_code = EXCLUDED.group_code,
+        locked = EXCLUDED.locked,
         data_source = EXCLUDED.data_source,
-        user_sign   = EXCLUDED.user_sign,
-        emp_id      = EXCLUDED.emp_id,
-        active      = EXCLUDED.active,
-        updated_at  = EXCLUDED.updated_at;
+        user_sign = EXCLUDED.user_sign,
+        emp_id = EXCLUDED.emp_id,
+        active = EXCLUDED.active,
+        updated_at = EXCLUDED.updated_at
+
+    WHERE (
+        sales_persons.slp_name,
+        sales_persons.memo,
+        sales_persons.commission,
+        sales_persons.group_code,
+        sales_persons.locked,
+        sales_persons.data_source,
+        sales_persons.user_sign,
+        sales_persons.emp_id,
+        sales_persons.active
+    ) IS DISTINCT FROM (
+        EXCLUDED.slp_name,
+        EXCLUDED.memo,
+        EXCLUDED.commission,
+        EXCLUDED.group_code,
+        EXCLUDED.locked,
+        EXCLUDED.data_source,
+        EXCLUDED.user_sign,
+        EXCLUDED.emp_id,
+        EXCLUDED.active
+    );
     """
 
     def transform(rows):
-        from datetime import datetime
-
         now = datetime.now()
 
         data = []
@@ -72,7 +92,7 @@ def sync():
         return data
 
     sync_engine = BaseSync()
-    sync_engine.execute_sync(
+    return sync_engine.execute_sync(
         "SALES_PERSONS",
         sap_query,
         pg_query,

@@ -73,7 +73,6 @@ class BaseSync:
             pg_conn = self.connect_postgres(
                 connect_timeout=15,
             )
-            pg_conn.set_client_encoding("UTF8")
             pg_cursor = pg_conn.cursor()
 
             print(f"[{job_name}] PostgreSQL client encoding: {pg_conn.encoding}")
@@ -124,7 +123,9 @@ class BaseSync:
                 pg_conn.close()
 
     def connect_postgres(self, **kwargs):
-        conn = psycopg2.connect(**self.pg_config, **kwargs)
+        config = {**self.pg_config, **kwargs}
+        conn = psycopg2.connect(**config)
+
         try:
             conn.set_client_encoding("UTF8")
             return conn

@@ -11,17 +11,14 @@ CACHE_PATTERNS = {
         "salesperson:*",
         "dashboard:*",
     ),
-
     "products": (
         "product:*",
         "customer:suggested:*",
         "dashboard:*",
     ),
-
     "subgroups": (
         "customer:suggested:*",
     ),
-
     "sales_invoices": (
         "customer:activity:*",
         "customer:purchased:*",
@@ -30,9 +27,18 @@ CACHE_PATTERNS = {
         "pricing:refresh:*",
         "dashboard:*",
     ),
-
     "retur_invoices": (
         "dashboard:*",
+    ),
+    "item_prices": (
+        "pricing:pricelist:*",
+    ),
+    "customer_item_prices": (
+        "pricing:customer:*",
+        "pricing:refresh:*",
+    ),
+    "sales_persons": (
+        "salesperson:*",
     ),
 }
 

@@ -7,7 +7,10 @@ def sync():
     sap_query = """
     SELECT
         T0.[ItemCode] AS item_code,
-        T0.[ItemName] AS item_name,
+        COALESCE(
+            NULLIF(LTRIM(RTRIM(T0.[ItemName])), ''),
+            T0.[ItemCode]
+        ) AS item_name,
         T0.[FrgnName] AS foreign_name,
 
         T0.[ItmsGrpCod] AS product_group_code,
@@ -40,8 +43,10 @@ def sync():
 
         CASE
             WHEN T0.[FrozenFor] = 'N'
-             AND T0.[ValidFor] = 'Y'
-             AND T0.[SellItem] = 'Y'
+            AND T0.[ValidFor] = 'Y'
+            AND T0.[SellItem] = 'Y'
+            AND T0.[ItemName] IS NOT NULL
+            AND LTRIM(RTRIM(T0.[ItemName])) <> ''
             THEN 'Y'
             ELSE 'N'
         END AS is_active
@@ -53,10 +58,6 @@ def sync():
 
     LEFT JOIN OVTG VT
         ON VT.[Code] = T0.[VatGourpSa]
-
-    WHERE        
-        AND T0.[ItemName] IS NOT NULL
-        AND LTRIM(RTRIM(T0.[ItemName])) <> ''
     """
 
     pg_query = """

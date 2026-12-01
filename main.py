@@ -1,5 +1,5 @@
 import time
-
+import os
 from jobs import (
     subgroups,
     customers,
@@ -8,8 +8,11 @@ from jobs import (
     retur_invoices,
 )
 
+from dotenv import load_dotenv
+
 from jobs.cache_invalidation import CacheInvalidation
 
+load_dotenv()
 
 JOBS = (
     subgroups,
@@ -19,7 +22,10 @@ JOBS = (
     retur_invoices,
 )
 
-SYNC_INTERVAL = 600
+SYNC_INTERVAL = max(
+    1,
+    int(os.getenv("SYNC_INTERVAL", "600")),
+)
 
 
 def main():
