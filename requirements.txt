@@ -5,3 +5,4 @@ uvicorn[standard]
 requests
 python-dotenv
 PyJWT
+redis

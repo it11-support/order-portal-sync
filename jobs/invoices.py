@@ -3,9 +3,6 @@ import os
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-import pymssql
-import psycopg2
-from psycopg2.extras import execute_values
 from jobs.base_sync import BaseSync
 
 TABLES = {
@@ -78,76 +75,203 @@ def transform(rows, company_id):
 def upsert_query(target):
     if target not in TABLES:
         raise ValueError('Unknown invoice table')
+
     keys = {'company_id', 'doc_entry', 'line_num'}
-    assignments = ', '.join(f'{column} = EXCLUDED.{column}' for column in COLUMNS if column not in keys)
-    return f'''INSERT INTO {target} ({', '.join(COLUMNS)}) VALUES %s
-        ON CONFLICT (company_id, doc_entry, line_num) DO UPDATE SET {assignments}'''
+
+    update_columns = [
+        column for column in COLUMNS
+        if column not in keys
+    ]
+
+    compare_columns = [
+        column for column in update_columns
+        if column != 'updated_at'
+    ]
+
+    assignments = ', '.join(
+        f'{column} = EXCLUDED.{column}'
+        for column in update_columns
+    )
+
+    current = ', '.join(
+        f'{target}.{column}'
+        for column in compare_columns
+    )
+
+    incoming = ', '.join(
+        f'EXCLUDED.{column}'
+        for column in compare_columns
+    )
+
+    return f'''
+        INSERT INTO {target} ({', '.join(COLUMNS)})
+        VALUES %s
+
+        ON CONFLICT (company_id, doc_entry, line_num)
+        DO UPDATE SET {assignments}
+
+        WHERE ({current})
+        IS DISTINCT FROM ({incoming})
+    '''
 
 
 def sync_invoices(target, full=False):
     if target not in TABLES:
         raise ValueError('Unknown invoice table')
+
     engine = BaseSync()
-    company = os.getenv('SAP_COMPANY_ID') or engine.mssql_config['database']
+
+    company = (
+        os.getenv('SAP_COMPANY_ID')
+        or engine.mssql_config['database']
+    )
+
     if not company:
-        raise ValueError('MSSQL_DATABASE or SAP_COMPANY_ID is required')
+        raise ValueError(
+            'MSSQL_DATABASE or SAP_COMPANY_ID is required'
+        )
+
     batch_size = int(os.getenv('INVOICE_BATCH_SIZE', '2000'))
     overlap_days = int(os.getenv('INVOICE_OVERLAP_DAYS', '2'))
+
     if batch_size < 1 or batch_size > 10000 or overlap_days < 1:
         raise ValueError('Invalid invoice batch size or overlap days')
 
-    source = target_conn = None
+    source = None
+    target_conn = None
+
+    count = 0
+    affected = 0
+
     try:
-        target_conn = engine.connect_postgres(connect_timeout=15)
+        target_conn = engine.connect_postgres(
+            connect_timeout=15,
+        )
+
         print(
-            f"[{target}] PostgreSQL encoding: {target_conn.encoding}",
+            f'[{target}] PostgreSQL encoding: {target_conn.encoding}',
             flush=True,
         )
+
         with target_conn.cursor() as pg:
-            pg.execute('SELECT pg_try_advisory_xact_lock(hashtext(%s))', (f'{target}:{company}',))
+            pg.execute(
+                'SELECT pg_try_advisory_xact_lock(hashtext(%s))',
+                (f'{target}:{company}',),
+            )
+
             if not pg.fetchone()[0]:
-                print(f'[{target}] Another sync is running; skipped.')
-                return
-            pg.execute('SELECT source_watermark FROM sync_checkpoints WHERE job_name=%s AND company_id=%s',
-                       (target, company))
+                print(
+                    f'[{target}] Another sync is running; skipped.',
+                    flush=True,
+                )
+                return 0
+
+            pg.execute(
+                '''
+                SELECT source_watermark
+                FROM sync_checkpoints
+                WHERE job_name = %s
+                  AND company_id = %s
+                ''',
+                (target, company),
+            )
+
             checkpoint = pg.fetchone()
-            lower = checkpoint[0] - timedelta(days=overlap_days) if checkpoint and not full else None
+
+            lower = (
+                checkpoint[0] - timedelta(days=overlap_days)
+                if checkpoint and not full
+                else None
+            )
 
             source = engine.connect_mssql(
                 login_timeout=15,
                 timeout=180,
             )
+
             with source.cursor(as_dict=True) as sap:
                 sap.execute('SELECT GETDATE() AS source_now')
                 watermark = sap.fetchone()['source_now']
-                query = extract_query(target, incremental=lower is not None)
+
+                query = extract_query(
+                    target,
+                    incremental=lower is not None,
+                )
+
                 if lower is None:
                     sap.execute(query)
                 else:
-                    sap.execute(query, (lower.date(), lower.date()))
-                count = 0
+                    sap.execute(
+                        query,
+                        (lower.date(), lower.date()),
+                    )
+
+                query_upsert = upsert_query(target)
+
                 while True:
                     rows = sap.fetchmany(batch_size)
+
                     if not rows:
                         break
-                    execute_values(pg, upsert_query(target), transform(rows, company), page_size=1000)
-                    count += len(rows)
-                    print(f'[{target}] {count} rows processed', flush=True)
 
-            pg.execute('''INSERT INTO sync_checkpoints (job_name, company_id, source_watermark, updated_at)
-                VALUES (%s, %s, %s, NOW()) ON CONFLICT (job_name, company_id)
-                DO UPDATE SET source_watermark=EXCLUDED.source_watermark, updated_at=NOW()''',
-                       (target, company, watermark))
-        # Rows and checkpoint are committed together. A failed run is safely retryable.
+                    data = transform(rows, company)
+
+                    affected += engine.upsert_batches(
+                        pg,
+                        query_upsert,
+                        data,
+                    )
+
+                    count += len(rows)
+
+                    print(
+                        f'[{target}] Processed: {count}, '
+                        f'Changed: {affected}',
+                        flush=True,
+                    )
+
+            pg.execute(
+                '''
+                INSERT INTO sync_checkpoints (
+                    job_name,
+                    company_id,
+                    source_watermark,
+                    updated_at
+                )
+                VALUES (%s, %s, %s, NOW())
+
+                ON CONFLICT (job_name, company_id)
+                DO UPDATE SET
+                    source_watermark = EXCLUDED.source_watermark,
+                    updated_at = NOW()
+                ''',
+                (target, company, watermark),
+            )
+
+        # Invoice rows and checkpoint are committed together.
         target_conn.commit()
-        print(f'[{target}] Committed {count} rows ({"all-time" if lower is None else "incremental"}).')
-        return count
+
+        mode = 'all-time' if lower is None else 'incremental'
+
+        print(
+            f'[{target}] Sync completed ({mode}). '
+            f'Total: {count}, '
+            f'Changed: {affected}, '
+            f'Unchanged: {count - affected}',
+            flush=True,
+        )
+
+        return affected
+
     except Exception:
         if target_conn:
             target_conn.rollback()
+
         raise
+
     finally:
         if source:
             source.close()
+
         if target_conn:
             target_conn.close()

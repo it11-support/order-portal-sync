@@ -1,5 +1,4 @@
 import time
-from datetime import datetime
 
 from jobs import (
     subgroups,
@@ -7,69 +6,66 @@ from jobs import (
     products,
     sales_invoices,
     retur_invoices,
-    sales_persons,
-    price_lists,
-    item_prices,
-    customer_item_prices,
-    dtw_orders,
-    sync_orders
 )
+
+from jobs.cache_invalidation import CacheInvalidation
+
+
+JOBS = (
+    subgroups,
+    customers,
+    products,
+    sales_invoices,
+    retur_invoices,
+)
+
+SYNC_INTERVAL = 600
 
 
 def main():
-    while True:
-        for job in (
-            dtw_orders,
-            subgroups,
-            customers,
-            products,
-            sales_persons,
-            price_lists,
-            item_prices,
-            sales_invoices,
-            retur_invoices,
-            customer_item_prices,
-            sync_orders
-        ):
-            job_name = job.__name__
-            started = time.time()
+    cache = CacheInvalidation()
+    pending_invalidations = set()
 
-            print(
-                f'[{datetime.now():%Y-%m-%d %H:%M:%S}] '
-                f'[{job_name}] Starting sync...',
-                flush=True
-            )
-
+    def invalidate_pending():
+        for job_name in tuple(pending_invalidations):
             try:
-                job.sync()
-
-                duration = time.time() - started
-
-                print(
-                    f'[{datetime.now():%Y-%m-%d %H:%M:%S}] '
-                    f'[{job_name}] Sync completed '
-                    f'({duration:.2f}s)',
-                    flush=True
-                )
+                cache.invalidate_job(job_name)
+                pending_invalidations.discard(job_name)
 
             except Exception as error:
-                duration = time.time() - started
-
                 print(
-                    f'[{datetime.now():%Y-%m-%d %H:%M:%S}] '
-                    f'[{job_name}] Sync failed '
-                    f'({duration:.2f}s): {error}',
-                    flush=True
+                    f"[REDIS] {job_name} invalidation failed: "
+                    f"{error}. Will retry.",
+                    flush=True,
                 )
 
-        print(
-            f'[{datetime.now():%Y-%m-%d %H:%M:%S}] '
-            f'All jobs completed. Sleeping 600 seconds...',
-            flush=True
-        )
+    try:
+        while True:
+            invalidate_pending()
 
-        time.sleep(600)
+            for job in JOBS:
+                job_name = job.__name__.split(".")[-1]
+
+                try:
+                    affected = job.sync()
+
+                    if affected and affected > 0:
+                        pending_invalidations.add(job_name)
+
+                except Exception as error:
+                    print(
+                        f"[{job_name}] Sync failed: {error}",
+                        flush=True,
+                    )
+                    continue
+
+                invalidate_pending()
+
+            time.sleep(SYNC_INTERVAL)
+
+    finally:
+        cache.close()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

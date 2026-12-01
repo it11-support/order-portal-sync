@@ -10,11 +10,24 @@ def sync():
     """
 
     pg_query = """
-    INSERT INTO "subgroups" (ind_code, ind_name, ind_desc) 
-    VALUES %s
-    ON CONFLICT (ind_code) DO UPDATE SET 
-        ind_name = EXCLUDED.ind_name,
-        ind_desc = EXCLUDED.ind_desc;
+        INSERT INTO "subgroups" (
+            ind_code,
+            ind_name,
+            ind_desc
+        )
+        VALUES %s
+
+        ON CONFLICT (ind_code) DO UPDATE SET
+            ind_name = EXCLUDED.ind_name,
+            ind_desc = EXCLUDED.ind_desc
+
+        WHERE (
+            subgroups.ind_name,
+            subgroups.ind_desc
+        ) IS DISTINCT FROM (
+            EXCLUDED.ind_name,
+            EXCLUDED.ind_desc
+        );
     """
 
     def transform(rows):
@@ -28,4 +41,4 @@ def sync():
         return data
 
     sync_engine = BaseSync()
-    sync_engine.execute_sync("SUBGROUPS", sap_query, pg_query, transform)
+    return sync_engine.execute_sync("SUBGROUPS", sap_query, pg_query, transform)

@@ -121,7 +121,63 @@ def sync():
         frozen_from = EXCLUDED.frozen_from,
         frozen_to = EXCLUDED.frozen_to,
         non_active = EXCLUDED.non_active,
-        updated_at = NOW();
+        updated_at = NOW()
+
+        WHERE (
+            customers.card_name,
+            customers.group_name,
+            customers.cntct_prsn,
+            customers.phone1,
+            customers.cellular,
+            customers.slp_code,
+            customers.sales_name,
+            customers.address,
+            customers.block,
+            customers.city,
+            customers.zip_code,
+            customers.country,
+            customers.payment_term,
+            customers.price_list,
+            customers.price_list_num,
+            customers.ship_type,
+            customers.trnsp_name,
+            customers.discount_level,
+            customers.join_date,
+            customers.industry_c,
+            customers.credit_limit,
+            customers.balance,
+            customers.frozen_for,
+            customers.frozen_from,
+            customers.frozen_to,
+            customers.non_active
+        ) IS DISTINCT FROM (
+            EXCLUDED.card_name,
+            EXCLUDED.group_name,
+            EXCLUDED.cntct_prsn,
+            EXCLUDED.phone1,
+            EXCLUDED.cellular,
+            EXCLUDED.slp_code,
+            EXCLUDED.sales_name,
+            EXCLUDED.address,
+            EXCLUDED.block,
+            EXCLUDED.city,
+            EXCLUDED.zip_code,
+            EXCLUDED.country,
+            EXCLUDED.payment_term,
+            EXCLUDED.price_list,
+            EXCLUDED.price_list_num,
+            EXCLUDED.ship_type,
+            EXCLUDED.trnsp_name,
+            EXCLUDED.discount_level,
+            EXCLUDED.join_date,
+            EXCLUDED.industry_c,
+            EXCLUDED.credit_limit,
+            EXCLUDED.balance,
+            EXCLUDED.frozen_for,
+            EXCLUDED.frozen_from,
+            EXCLUDED.frozen_to,
+            EXCLUDED.non_active
+        );
     """
 
     def transform(rows):
@@ -194,7 +250,7 @@ def sync():
 
     sync_engine = BaseSync()
 
-    sync_engine.execute_sync(
+    return sync_engine.execute_sync(
         "CUSTOMERS",
         sap_query,
         pg_query,

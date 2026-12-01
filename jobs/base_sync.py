@@ -57,11 +57,14 @@ class BaseSync:
             print(f"[{job_name}] Extracted {len(rows)} rows.", flush=True)
 
             if not rows:
-                return
+                return 0
 
             stage = "transform"
             formatted_data = transform_func(rows)
-
+            
+            if not formatted_data:
+                return 0
+            
             stage = "postgres_connect"
             print(f"[{job_name}] Connecting to PostgreSQL...", flush=True)
             pg_conn = psycopg2.connect(**self.pg_config)
@@ -73,17 +76,26 @@ class BaseSync:
             stage = "postgres_upsert"
             print(f"[{job_name}] UPSERT {len(formatted_data)} rows...", flush=True)
 
-            execute_values(
+            affected = self.upsert_batches(
                 pg_cursor,
                 target_upsert_query,
                 formatted_data,
-                page_size=1000,
             )
 
             stage = "postgres_commit"
             pg_conn.commit()
 
-            print(f"[{job_name}] Sync completed successfully.", flush=True)
+            unchanged = len(formatted_data) - affected
+
+            print(
+                f"[{job_name}] Sync completed. "
+                f"Total: {len(formatted_data)}, "
+                f"Changed: {affected}, "
+                f"Unchanged: {unchanged}",
+                flush=True,
+            )
+
+            return affected
 
         except Exception:
             if pg_conn:
@@ -118,3 +130,26 @@ class BaseSync:
     def connect_mssql(self, **kwargs):
         config = {**self.mssql_config, **kwargs}
         return pymssql.connect(**config)
+
+    def upsert_batches(
+        self,
+        cursor,
+        query,
+        data,
+        batch_size=1000,
+    ):
+        affected = 0
+
+        for offset in range(0, len(data), batch_size):
+            batch = data[offset:offset + batch_size]
+
+            execute_values(
+                cursor,
+                query,
+                batch,
+                page_size=batch_size,
+            )
+
+            affected += cursor.rowcount
+
+        return affected

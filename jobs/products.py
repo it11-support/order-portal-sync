@@ -99,7 +99,41 @@ def sync():
         vat_group = EXCLUDED.vat_group,
         vat_rate = EXCLUDED.vat_rate,
         is_active = EXCLUDED.is_active,
-        updated_at = EXCLUDED.updated_at;
+        updated_at = EXCLUDED.updated_at
+
+        WHERE (
+            products.item_name,
+            products.foreign_name,
+            products.product_group_code,
+            products.product_group_name,
+            products.product_category,
+            products.is_distributor,
+            products.inventory_unit,
+            products.sales_unit,
+            products.sales_pack_size,
+            products.purchase_unit,
+            products.purchase_pack_size,
+            products.launch_date,
+            products.vat_group,
+            products.vat_rate,
+            products.is_active
+        ) IS DISTINCT FROM (
+            EXCLUDED.item_name,
+            EXCLUDED.foreign_name,
+            EXCLUDED.product_group_code,
+            EXCLUDED.product_group_name,
+            EXCLUDED.product_category,
+            EXCLUDED.is_distributor,
+            EXCLUDED.inventory_unit,
+            EXCLUDED.sales_unit,
+            EXCLUDED.sales_pack_size,
+            EXCLUDED.purchase_unit,
+            EXCLUDED.purchase_pack_size,
+            EXCLUDED.launch_date,
+            EXCLUDED.vat_group,
+            EXCLUDED.vat_rate,
+            EXCLUDED.is_active
+        );
     """
 
     def transform(rows):
@@ -131,7 +165,7 @@ def sync():
 
     sync_engine = BaseSync()
 
-    sync_engine.execute_sync(
+    return sync_engine.execute_sync(
         "PRODUCTS",
         sap_query,
         pg_query,
