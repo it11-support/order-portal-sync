@@ -120,7 +120,7 @@ def sync():
 
         return result
 
-    sync_engine.execute_sync(
+    return sync_engine.execute_sync(
         "SAP_ORDERS",
         sap_query,
         pg_query,

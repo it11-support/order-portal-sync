@@ -6,6 +6,11 @@ from jobs import (
     products,
     sales_invoices,
     retur_invoices,
+    customer_item_prices,
+    price_lists,
+    sales_persons,
+    dtw_orders,
+    sync_orders
 )
 
 from dotenv import load_dotenv
@@ -20,6 +25,12 @@ JOBS = (
     products,
     sales_invoices,
     retur_invoices,
+    customer_item_prices,
+    sales_persons,
+    price_lists,
+    dtw_orders,
+    sync_orders
+
 )
 
 SYNC_INTERVAL = max(

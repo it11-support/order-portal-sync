@@ -208,17 +208,25 @@ def sync():
                 source = "special"
 
             elif base_price is not None and base_price > ZERO:
-                price = base_price
+                discount_applied = invoice_discount or ZERO
+
+                price = base_price * (
+                    Decimal("1") - discount_applied / Decimal("100")
+                )
+
                 currency = row["base_currency"] or "IDR"
-                discount_applied = ZERO
-                discount_source = "none"
+                discount_source = (
+                    "invoice" if discount_applied != ZERO else "none"
+                )
                 source = "pricelist"
 
             elif invoice_price is not None and invoice_price > ZERO:
                 price = invoice_price
                 currency = row["base_currency"] or "IDR"
-                discount_applied = ZERO
-                discount_source = "none"
+                discount_applied = invoice_discount or ZERO
+                discount_source = (
+                    "invoice" if discount_applied != ZERO else "none"
+                )
                 source = "actual"
 
             else:
@@ -243,7 +251,7 @@ def sync():
 
         return data
 
-    BaseSync().execute_sync(
+    return BaseSync().execute_sync(
         "CUSTOMER_ITEM_PRICES",
         sap_query,
         pg_query,
