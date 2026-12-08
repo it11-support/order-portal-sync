@@ -35,11 +35,12 @@ def calculate_metrics(item: dict) -> dict:
         + avg_daily_90 * VELOCITY_WEIGHTS["90"]
     )
 
-    days_of_stock = (
-        max(available, 0) / velocity
-        if velocity > 0
-        else None
-    )
+    if available <= 0:
+        days_of_stock = 0.0
+    elif velocity > 0:
+        days_of_stock = available / velocity
+    else:
+        days_of_stock = None
 
     demand_trend = (
         avg_daily_7 / avg_daily_30

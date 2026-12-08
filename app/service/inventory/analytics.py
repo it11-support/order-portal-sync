@@ -1,7 +1,13 @@
 from .repository import fetch_inventory_data
 from .metrics import calculate_metrics
 from .priority import rank_priority_products
-from .config import DASHBOARD_ITEM_LIMIT
+
+
+RISK_PRIORITY = {
+    "OUT_OF_STOCK": 0,
+    "CRITICAL": 1,
+    "WARNING": 2,
+}
 
 
 def analyze_inventory(connection):
@@ -28,19 +34,21 @@ def analyze_inventory(connection):
         "no_movement": 0,
     }
 
-    for item in priority_items:
-        risk = item["stock_risk"].lower()
-        summary[risk] += 1
+    stockout_watch = []
 
-    stockout_watch = [
-        item for item in priority_items
-        if item["stock_risk"] in ("CRITICAL", "WARNING")
-    ]
+    for item in priority_items:
+        risk = item["stock_risk"].upper()
+
+        summary[risk.lower()] += 1
+
+        if risk in RISK_PRIORITY:
+            stockout_watch.append(item)
 
     stockout_watch.sort(
-        key=lambda x: (
-            x["days_of_stock"],
-            -x["priority_score"],
+        key=lambda item: (
+            RISK_PRIORITY[item["stock_risk"].upper()],
+            item["days_of_stock"] if item["days_of_stock"] is not None else float("inf"),
+            -item["priority_score"],
         )
     )
 
