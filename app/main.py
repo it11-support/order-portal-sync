@@ -17,4 +17,7 @@ app.include_router(
     dependencies=[Depends(verify_service_token)],
 )
 
-app.include_router(inventory_router)
+app.include_router(
+    inventory_router,
+    dependencies=[Depends(verify_service_token)],
+)
