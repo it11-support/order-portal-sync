@@ -13,6 +13,9 @@ from jobs import (
     sync_orders
 )
 
+from jobs.replenishment import sync as replenishment
+from jobs.replenishment import policy as replenishment_policy
+
 from dotenv import load_dotenv
 
 from jobs.cache_invalidation import CacheInvalidation
@@ -29,8 +32,9 @@ JOBS = (
     sales_persons,
     price_lists,
     dtw_orders,
-    sync_orders
-
+    sync_orders,
+    replenishment,
+    replenishment_policy
 )
 
 SYNC_INTERVAL = max(
@@ -61,7 +65,11 @@ def main():
             invalidate_pending()
 
             for job in JOBS:
-                job_name = job.__name__.split(".")[-1]
+                job_name = (
+                    "replenishment"
+                    if job is replenishment
+                    else job.__name__.split(".")[-1]
+                )
 
                 try:
                     affected = job.sync()
