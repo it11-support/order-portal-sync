@@ -21,3 +21,8 @@ PRIORITY_WEIGHTS = {
     "recency": 0.10,
     "repeat_customer_ratio": 0.05,
 }
+
+# Provisional policy settings; validate against purchasing practice.
+SERVICE_Z = 1.281551565545 # 90% cycle service under normal approximation
+REVIEW_DAYS = 7
+MIN_ACTIVE_DAYS = 10

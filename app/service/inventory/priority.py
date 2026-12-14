@@ -35,7 +35,7 @@ def rank_priority_products(items: list[dict]) -> list[dict]:
     )
 
     recency = sorted(
-        -x["days_since_last_sale"] for x in items
+        -(x["days_since_last_sale"] if x["days_since_last_sale"] is not None else 91) for x in items
     )
 
     results = []
@@ -59,7 +59,7 @@ def rank_priority_products(items: list[dict]) -> list[dict]:
 
             "recency": percentile(
                 recency,
-                -item["days_since_last_sale"],
+                -(item["days_since_last_sale"] if item["days_since_last_sale"] is not None else 91),
             ),
 
             "repeat_customer_ratio":
@@ -88,7 +88,7 @@ def rank_priority_products(items: list[dict]) -> list[dict]:
         item["priority_rank"] = rank
 
         item["is_priority"] = (
-            rank <= PRIORITY_PRODUCT_LIMIT
+            rank <= PRIORITY_PRODUCT_LIMIT and item.get("has_demand", True)
         )
 
     return results

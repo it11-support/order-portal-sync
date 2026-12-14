@@ -14,9 +14,6 @@ from jobs import (
     sync_orders,
 )
 
-from jobs.replenishment import sync as replenishment
-from jobs.replenishment import policy as replenishment_policy
-
 from dotenv import load_dotenv
 from jobs.cache_invalidation import CacheInvalidation
 
@@ -49,17 +46,11 @@ JOBS = (
     (sales_persons, SYNC_INTERVAL),
     (price_lists, SYNC_INTERVAL),
     (dtw_orders, SYNC_INTERVAL),
-    (sync_orders, SYNC_INTERVAL),
-
-    (replenishment, REPLENISHMENT_SYNC_INTERVAL),
-    (replenishment_policy, REPLENISHMENT_POLICY_SYNC_INTERVAL),
+    (sync_orders, SYNC_INTERVAL)
 )
 
 
 def get_job_name(job):
-    if job is replenishment:
-        return "replenishment"
-
     return job.__name__.split(".")[-1]
 
 

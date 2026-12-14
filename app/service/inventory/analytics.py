@@ -1,5 +1,6 @@
 from .repository import fetch_inventory_data
 from .metrics import calculate_metrics
+from .policy import apply_policy
 from .priority import rank_priority_products
 
 
@@ -14,7 +15,7 @@ def analyze_inventory(connection):
     raw_items = fetch_inventory_data(connection)
 
     calculated = [
-        calculate_metrics(item)
+        apply_policy(calculate_metrics(item))
         for item in raw_items
     ]
 
@@ -56,4 +57,6 @@ def analyze_inventory(connection):
         "summary": summary,
         "stockout_watch": stockout_watch,
         "priority_products": priority_items,
+        "above_target": [i for i in ranked if i["policy_status"] == "ABOVE_TARGET"],
+        "no_movement_stock": [i for i in ranked if not i["has_demand"] and i["on_hand"] > 0],
     }
