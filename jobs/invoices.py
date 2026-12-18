@@ -18,6 +18,19 @@ COLUMNS = (
     'dwh_created_at', 'dwh_updated_at', 'updated_at',
 )
 
+# Additional fields only for sales_invoices; the return table is unchanged.
+SALES_DETAIL_COLUMNS = (
+    'price_after_disc', 'price_after_vat', 'vat_group', 'vat_rate',
+    'vat_amount',
+)
+
+
+def columns_for(target):
+    if target not in TABLES:
+        raise ValueError('Unknown invoice table')
+
+    return COLUMNS + SALES_DETAIL_COLUMNS if target == 'sales_invoices' else COLUMNS
+
 
 def extract_query(target, incremental=False):
     header, lines = TABLES[target]  # Identifiers come only from this allowlist.
@@ -25,6 +38,15 @@ def extract_query(target, incremental=False):
     if incremental:
         # SAP timestamps may have only day precision. Re-read an overlap window.
         where = 'WHERE H.UpdateDate >= %s OR H.CreateDate >= %s'
+    sales_detail_fields = ''
+    if target == 'sales_invoices':
+        sales_detail_fields = '''
+            L.Price AS price_after_disc,
+            L.PriceAfVAT AS price_after_vat,
+            L.VatGroup AS vat_group,
+            L.VatPrcnt AS vat_rate,
+            L.VatSum AS vat_amount,
+        '''
     return f'''
         SELECT H.DocEntry AS doc_entry, H.DocNum AS doc_num,
             L.LineNum AS line_num, H.DocDate AS doc_date,
@@ -37,6 +59,7 @@ def extract_query(target, incremental=False):
             L.unitMsr AS unit_msr, I.InvntryUom AS inventory_uom,
             L.PriceBefDi AS price_bef_disc, L.DiscPrcnt AS disc_line,
             H.DiscPrcnt AS disc_total, L.LineTotal AS line_total,
+            {sales_detail_fields}
             L.Currency AS currency, H.CANCELED AS canceled,
             L.BaseType AS base_type, L.BaseEntry AS base_entry,
             L.BaseLine AS base_line, H.CreateDate AS dwh_created_at,
@@ -49,7 +72,12 @@ def extract_query(target, incremental=False):
     '''
 
 
-def transform(rows, company_id):
+def nullable_decimal(value):
+    return Decimal(str(value)) if value is not None else None
+
+
+def transform(rows, company_id, target):
+    columns = columns_for(target)
     now = datetime.now()
     data = []
     for source in rows:
@@ -67,19 +95,24 @@ def transform(rows, company_id):
         line_total = Decimal(str(row['line_total'] or 0))
         discount = Decimal(str(row['disc_total'] or 0))
         row['total_sales'] = (line_total * (1 - discount / 100)).quantize(Decimal('0.000001'))
+        if target == 'sales_invoices':
+            # Preserve actual SAP tax values, including zero and NULL.
+            for column in SALES_DETAIL_COLUMNS:
+                if column != 'vat_group':
+                    row[column] = nullable_decimal(row[column])
+
         row['updated_at'] = now
-        data.append(tuple(row[column] for column in COLUMNS))
+        data.append(tuple(row[column] for column in columns))
     return data
 
 
 def upsert_query(target):
-    if target not in TABLES:
-        raise ValueError('Unknown invoice table')
+    columns = columns_for(target)
 
     keys = {'company_id', 'doc_entry', 'line_num'}
 
     update_columns = [
-        column for column in COLUMNS
+        column for column in columns
         if column not in keys
     ]
 
@@ -104,7 +137,7 @@ def upsert_query(target):
     )
 
     return f'''
-        INSERT INTO {target} ({', '.join(COLUMNS)})
+        INSERT INTO {target} ({', '.join(columns)})
         VALUES %s
 
         ON CONFLICT (company_id, doc_entry, line_num)
@@ -214,7 +247,7 @@ def sync_invoices(target, full=False):
                     if not rows:
                         break
 
-                    data = transform(rows, company)
+                    data = transform(rows, company, target)
 
                     affected += engine.upsert_batches(
                         pg,
