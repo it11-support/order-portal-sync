@@ -253,12 +253,50 @@ def sync():
         updated_at = NOW()
 
     WHERE
-        EXCLUDED.source IN ('special', 'pricelist')
-        OR customer_item_prices.source NOT IN (
-            'special',
-            'pricelist'
-        )
-        OR customer_item_prices.source IS NULL
+    customer_item_prices.price
+        IS DISTINCT FROM EXCLUDED.price
+
+    OR customer_item_prices.final_price
+        IS DISTINCT FROM EXCLUDED.final_price
+
+    OR customer_item_prices.currency
+        IS DISTINCT FROM EXCLUDED.currency
+
+    OR customer_item_prices.vat_group
+        IS DISTINCT FROM EXCLUDED.vat_group
+
+    OR customer_item_prices.vat_rate
+        IS DISTINCT FROM EXCLUDED.vat_rate
+
+    OR customer_item_prices.discount_applied
+        IS DISTINCT FROM EXCLUDED.discount_applied
+
+    OR customer_item_prices.discount_source
+        IS DISTINCT FROM EXCLUDED.discount_source
+
+    OR customer_item_prices.source
+        IS DISTINCT FROM EXCLUDED.source
+
+    OR customer_item_prices.last_invoice_discount
+        IS DISTINCT FROM EXCLUDED.last_invoice_discount
+
+    OR customer_item_prices.last_invoice_base_price
+        IS DISTINCT FROM EXCLUDED.last_invoice_base_price
+
+    OR customer_item_prices.last_invoice_final_price
+        IS DISTINCT FROM EXCLUDED.last_invoice_final_price
+
+    OR customer_item_prices.last_invoice_price
+        IS DISTINCT FROM EXCLUDED.last_invoice_price
+
+    OR customer_item_prices.last_invoice_date
+        IS DISTINCT FROM EXCLUDED.last_invoice_date
+
+    OR customer_item_prices.last_invoice_num
+        IS DISTINCT FROM EXCLUDED.last_invoice_num
+
+    OR customer_item_prices.last_purchased_at
+        IS DISTINCT FROM EXCLUDED.last_purchased_at
     """
 
     def transform(rows):
